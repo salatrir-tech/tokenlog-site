@@ -1,0 +1,47 @@
+name: build-and-deploy
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch upstream app
+        run: |
+          set -e
+          curl -sSL -o cc.zip https://github.com/gchq/CyberChef/releases/download/v11.7.0/CyberChef_2380912b8dc8bff57db7bee5826f03ce1ea9cbba.zip
+          mkdir site
+          unzip -q cc.zip -d site
+          mv site/CyberChef_*.html site/index.html
+          rm -f site/*.br site/*.gz
+      - name: Add CNAME, license, notice and credit badge
+        run: |
+          set -e
+          echo "tokenlog.xyz" > site/CNAME
+          curl -sSL -o site/UPSTREAM-LICENSE.txt "https://raw.githubusercontent.com/gchq/CyberChef/master/LICENSE"
+          cat > site/NOTICE.txt <<'EOF'
+          tokenlog.xyz is a free hosted instance of CyberChef by GCHQ (https://github.com/gchq/CyberChef), released under the Apache License 2.0. This site is not affiliated with or endorsed by the project authors.
+          EOF
+          python3 - <<'PYEOF'
+          import io
+          p = "site/index.html"
+          s = open(p, encoding="utf-8", errors="ignore").read()
+          badge = '<div style="position:fixed;bottom:0;left:0;right:0;z-index:2147483647;background:#111;color:#eee;font:13px sans-serif;padding:4px 10px;text-align:center">Free hosted instance of <a style="color:#9cf" href="https://github.com/gchq/CyberChef">CyberChef</a> (Apache-2.0). Not affiliated with the project authors.</div>'
+          s = s.replace("</body>", badge + "</body>") if "</body>" in s else s + badge
+          open(p, "w", encoding="utf-8").write(s)
+          PYEOF
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
